@@ -1,6 +1,26 @@
 #include"stm32f446xx.h"
+#include "timebase.h"
+#define TIMEOUT 100 //ms
 
 extern uint8_t address;
+
+static I2C_status_t i2c_wait_sr1_flag(uint32_t flag){
+
+    uint32_t start_ms = timebase_get_ms();
+
+    while(1){
+        uint32_t sr1 = I2C1->SR1;
+
+        if(sr1 & I2C_SR1_ARLO) return I2C_STATUS_ARBITRATION_LOSS;
+        if(sr1 & I2C_SR1_BERR) return I2C_STATUS_BUS_ERROR;
+        if(sr1 & I2C_SR1_OVR)  return I2C_STATUS_OVERRUN;
+        if(sr1 &  I2C_SR1_AF)  return I2C_STATUS_NACK; 
+        if(sr1 & flag) return I2C_STATUS_OK;
+        if(timebase_timeout_expired(start_ms,TIMEOUT)) return I2C_STATUS_TIMEOUT;
+    }
+}
+
+
 
 void i2c_setup(void){
     // clock enabling
@@ -42,23 +62,39 @@ void i2c_setup(void){
 }
 
 //start condition generation
-void i2c_start(void){
-    while (I2C1->CR1 & I2C_CR1_STOP);
+I2C_status_t i2c_start(void){
+
+    uint32_t start_time = timebase_get_ms();
+    while (I2C1->CR1 & I2C_CR1_STOP){
+        if(timebase_timeout_expired(start_time, TIMEOUT)) return I2C_STATUS_TIMEOUT;
+    }
+
     I2C1->CR1 |= I2C_CR1_START;
-    while(!(I2C1->SR1 & I2C_SR1_SB));
+    
+    return i2c_wait_sr1_flag(I2C_SR1_SB);
 }
-// stop confition generation
+
+// stop condition generation
 void i2c_stop(void){
     I2C1->CR1 |= I2C_CR1_STOP;
 }
 
 
 // function for the address send handling
-void i2c_send_addr(uint8_t adr){
+I2C_status_t i2c_send_addr(uint8_t adr){
     I2C1->DR = (adr);
-    while(!(I2C1->SR1 & I2C_SR1_ADDR));
+    I2C_status_t status = i2c_wait_sr1_flag(I2C_SR1_ADDR); 
+    if( status == I2C_STATUS_NACK){
+        //abort master connection
+        I2C1->CR1 |= I2C_CR1_STOP;
+        // clear the AF flag
+        I2C1->SR1 = (uint32_t)(~I2C_SR1_AF);
+        return status;
+    }
+    if( status != I2C_STATUS_OK) return status; 
     (void)I2C1->SR1;
     (void)I2C1->SR2;
+    return I2C_STATUS_OK;
 }
 
 
