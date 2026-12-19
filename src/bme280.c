@@ -163,6 +163,7 @@ void bme280_read_values(float* temperature, float* pressure, float* humidity)
 	*humidity = (bme280_compensate_H_int32(hRaw))/1024.0f;
 }
 
+/*
 static uint8_t bme280_single_read(uint8_t addr){
 	volatile uint8_t data;
 	
@@ -179,4 +180,4 @@ void bme280_helper(){
 	for (uint8_t  i=0; i<26; i++){
 		array[i] = bme280_single_read(0xD0);
 	}
-}
+}*/
